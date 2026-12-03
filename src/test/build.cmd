@@ -12,4 +12,8 @@ if not exist "%BIN%" mkdir "%BIN%"
 if errorlevel 1 exit /b 1
 "%CSC%" /nologo /target:winexe /out:"%BIN%\TestElev.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll /win32manifest:"%~dp0test-elev.manifest" "%~dp0TestElev.cs"
 if errorlevel 1 exit /b 1
-echo Built %BIN%\TestWindow.exe and %BIN%\TestElev.exe
+"%CSC%" /nologo /target:winexe /out:"%BIN%\TestMediumWindow.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll /win32manifest:"%~dp0test-medium-window.manifest" "%~dp0TestMediumWindow.cs"
+if errorlevel 1 exit /b 1
+"%CSC%" /nologo /target:winexe /out:"%BIN%\TestMedium.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll /win32manifest:"%~dp0test-medium.manifest" "%~dp0TestMedium.cs"
+if errorlevel 1 exit /b 1
+echo Built %BIN%\TestWindow.exe, TestElev.exe, TestMediumWindow.exe and TestMedium.exe

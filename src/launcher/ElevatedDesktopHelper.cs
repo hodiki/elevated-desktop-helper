@@ -1,10 +1,12 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 
 internal static class ElevatedDesktopHelper
 {
+    private const string HelperMode = "elevated";
+
     private static int Main()
     {
         try
@@ -27,7 +29,7 @@ internal static class ElevatedDesktopHelper
 
             var psi = new ProcessStartInfo();
             psi.FileName = powershell;
-            psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -NoExit -File \"" + helper + "\"";
+            psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -NoExit -File \"" + helper + "\" -Mode " + HelperMode;
             psi.UseShellExecute = false;
             psi.WorkingDirectory = root;
 
