@@ -1,15 +1,33 @@
-﻿# 提权桌面助手 (elevated-desktop-helper): High-integrity, job-external helper.
+﻿# 提权桌面助手 (elevated-desktop-helper): High or Medium job-external helper.
 # Allowlisted ops only: ping, status, launch, focus, click, type, stop.
+# Command protocol 1.1. -Mode elevated|medium selects integrity checks, data directory, and banner.
+param(
+  [ValidateSet('elevated','medium')]
+  [string]$Mode = 'elevated'
+)
+
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+$script:Mode = $Mode.ToLowerInvariant()
 $script:Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-$script:DataDir = Join-Path $env:LOCALAPPDATA 'elevated-desktop-helper'
+$script:ProductRoot = Join-Path $env:LOCALAPPDATA 'elevated-desktop-helper'
+$script:Running = $true
+$script:Protocol = '1.1'
+
+if ($script:Mode -eq 'medium') {
+  $script:DataDir = Join-Path $script:ProductRoot 'medium'
+  $script:Product = 'elevated-desktop-helper-medium'
+  $script:DisplayName = '中完整性桌面助手'
+} else {
+  $script:DataDir = $script:ProductRoot
+  $script:Product = 'elevated-desktop-helper'
+  $script:DisplayName = '提权桌面助手'
+}
+
 $script:QueueDir = Join-Path $script:DataDir 'queue'
 $script:StatusPath = Join-Path $script:DataDir 'status.json'
 $script:LogPath = Join-Path $script:DataDir 'helper.log'
-$script:Running = $true
-$script:Protocol = '1.1'
 
 New-Item -ItemType Directory -Force -Path $script:DataDir, $script:QueueDir | Out-Null
 
@@ -302,8 +320,9 @@ function Get-StatusObject([string]$ErrorCode, [string]$ErrorMessage) {
   $prin = New-Object Security.Principal.WindowsPrincipal($ident)
   $job = Get-JobInfo
   $obj = [ordered]@{
-    product         = 'elevated-desktop-helper'
-    name            = '提权桌面助手'
+    product         = $script:Product
+    name            = $script:DisplayName
+    mode            = $script:Mode
     protocol        = $script:Protocol
     pid             = $PID
     user            = $ident.Name
@@ -558,14 +577,18 @@ function Remove-StatusFile {
   }
 }
 
-$Host.UI.RawUI.WindowTitle = '提权桌面助手'
+$Host.UI.RawUI.WindowTitle = $script:DisplayName
 $script:StartedAt = (Get-Date).ToString('o')
 
 function Write-UserBanner([string]$StatusLine, [string]$ErrorMessage) {
   Write-Host '========================================'
-  Write-Host '提权桌面助手'
+  Write-Host $script:DisplayName
   Write-Host '========================================'
-  Write-Host '这是你自己启动的提权桌面助手，用来协助操作需要管理员权限的窗口。'
+  if ($script:Mode -eq 'medium') {
+    Write-Host '这是你自己启动的中完整性（Medium）桌面助手，用来在自动化工具进程之外保持会话，协助操作普通（非管理员）窗口。'
+  } else {
+    Write-Host '这是你自己启动的提权桌面助手，用来协助操作需要管理员权限的窗口。'
+  }
   Write-Host '请保持本窗口开着；不要在这个窗口里打字。'
   Write-Host '关掉本窗口，或向助手发送 stop，就会退出。'
   Write-Host $StatusLine
@@ -582,18 +605,32 @@ $ident = [Security.Principal.WindowsIdentity]::GetCurrent()
 $prin = New-Object Security.Principal.WindowsPrincipal($ident)
 $isAdmin = $prin.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 
-if (-not $isAdmin -or $integrity -ne 'High') {
-  $msg = "未能以管理员高完整性运行（完整性=$integrity，管理员=$isAdmin）。请关闭本窗口，在资源管理器中双击 ElevatedDesktopHelper.exe，并在 UAC 中选择「是」。"
-  Write-HostLog $msg
-  Write-StatusFile -ErrorCode 'not_elevated' -ErrorMessage $msg
-  Write-UserBanner -StatusLine '状态：未能启动。' -ErrorMessage $msg
-  [void][Console]::ReadLine()
-  Remove-StatusFile
-  exit 2
+if ($script:Mode -eq 'medium') {
+  $isMedium = ($integrity -eq 'Medium' -or $integrity -eq 'MediumPlus')
+  if ($isAdmin -or -not $isMedium) {
+    $msg = "未能以中完整性运行（完整性=$integrity，管理员=$isAdmin）。本助手不应以管理员或高完整性启动，也不应弹出 UAC。请关闭本窗口，在资源管理器中双击 MediumDesktopHelper.exe（一般不会出现 UAC），不要选择「以管理员身份运行」。"
+    Write-HostLog $msg
+    Write-StatusFile -ErrorCode 'not_medium' -ErrorMessage $msg
+    Write-UserBanner -StatusLine '状态：未能启动。' -ErrorMessage $msg
+    [void][Console]::ReadLine()
+    Remove-StatusFile
+    exit 2
+  }
+} else {
+  if (-not $isAdmin -or $integrity -ne 'High') {
+    $msg = "未能以管理员高完整性运行（完整性=$integrity，管理员=$isAdmin）。请关闭本窗口，在资源管理器中双击 ElevatedDesktopHelper.exe，并在 UAC 中选择「是」。"
+    Write-HostLog $msg
+    Write-StatusFile -ErrorCode 'not_elevated' -ErrorMessage $msg
+    Write-UserBanner -StatusLine '状态：未能启动。' -ErrorMessage $msg
+    [void][Console]::ReadLine()
+    Remove-StatusFile
+    exit 2
+  }
 }
 
 if ($job.QueryOk -and $job.KillOnJobClose) {
-  $msg = '当前进程受到「作业结束时终止」限制，不能作为常驻助手。请不要从自动化工具里拉起，改在资源管理器中双击 ElevatedDesktopHelper.exe。'
+  $exeHint = $(if ($script:Mode -eq 'medium') { 'MediumDesktopHelper.exe' } else { 'ElevatedDesktopHelper.exe' })
+  $msg = "当前进程受到「作业结束时终止」限制，不能作为常驻助手。请不要从自动化工具里拉起，改在资源管理器中双击 $exeHint。"
   Write-HostLog $msg
   Write-StatusFile -ErrorCode 'in_job_kill_on_close' -ErrorMessage $msg
   Write-UserBanner -StatusLine '状态：未能启动。' -ErrorMessage $msg
@@ -605,7 +642,11 @@ if ($job.QueryOk -and $job.KillOnJobClose) {
 Get-ChildItem -Path $script:QueueDir -Filter 'cmd-*.json' -ErrorAction SilentlyContinue | Remove-Item -Force
 Write-StatusFile
 Write-HostLog ("Ready. pid={0} integrity={1} inJob={2} killOnJobClose={3} jobQuery={4} jobFlags=0x{5:X} queue={6}" -f $PID, $integrity, $inJob, $job.KillOnJobClose, $job.Method, [int]$job.LimitFlags, $script:QueueDir)
-Write-UserBanner -StatusLine ("状态：已就绪，管理员权限，完整性 {0}，进程 PID {1}" -f $integrity, $PID) -ErrorMessage ''
+if ($script:Mode -eq 'medium') {
+  Write-UserBanner -StatusLine ("状态：已就绪，非管理员，完整性 {0}，进程 PID {1}" -f $integrity, $PID) -ErrorMessage ''
+} else {
+  Write-UserBanner -StatusLine ("状态：已就绪，管理员权限，完整性 {0}，进程 PID {1}" -f $integrity, $PID) -ErrorMessage ''
+}
 
 $lastStatus = Get-Date
 try {
@@ -643,6 +684,6 @@ try {
   }
 } finally {
   Write-HostLog 'Stopping.'
-  Write-Host '提权桌面助手已退出。'
+  Write-Host ($script:DisplayName + '已退出。')
   Remove-StatusFile
 }
