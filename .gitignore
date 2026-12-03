@@ -1,0 +1,8 @@
+bin/*.exe
+bin/*.pdb
+**/*.tmp
+tmp/
+src/launcher/ElevateLauncher.cs
+src/host/Host.ps1
+docs/*-only.md
+docs/windows-desktop-automation-SKILL-1.2.0.md
